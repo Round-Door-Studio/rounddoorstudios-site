@@ -369,13 +369,13 @@ export const STORIES: Story[] = [
     hasBundle: true,
   },
   {
-    num: 24, slug: 'nuwa-mends-the-sky', season: 2, released: false, part: 2, parts: 2,
+    num: 24, slug: 'nuwa-mends-the-sky', season: 2, released: true, part: 2, parts: 2,
     title: { en: 'The Story of Nüwa P2: Nüwa Mends the Sky', simp: '女娲故事 P2：女娲补天', trad: '女媧故事 P2：女媧補天' },
     blurb: 'One goddess on a mission to fix the hole in the sky to save her children.',
     runtime: '9-10 min', pub: 'Dec 2, 2026', coverColor: '#436641', coverImage: '/img/covers/story-covers-s2_SQ-12.png',
     audio: {
-      en: { spotify: '', youtube: '', apple: '' },
-      zh: { spotify: '', youtube: '', apple: '' },
+      en: { spotify: 'https://open.spotify.com/episode/7rRz9M1RX5Br9ey9nbHe06?si=WCkDcgVeTMqklgnYFHMyDA', youtube: 'https://youtu.be/urE9z9zUFfg', apple: 'https://podcasts.apple.com/us/podcast/s2-ep23-eng-n%C3%BCwa-mends-the-sky-%E5%A5%B3%E5%A8%B2%E8%A1%A5%E5%A4%A9-%E5%A5%B3%E5%AA%A7%E8%A3%9C%E5%A4%A9/id1896903747?i=1000805261638' },
+      zh: { spotify: 'https://open.spotify.com/episode/26l47WPlZJVPYdy909gCAa?si=l4asqFmvS9q7_aZKUPRphQ', youtube: 'https://youtu.be/B46Xqnfrd2c', apple: 'https://podcasts.apple.com/us/podcast/s2-ep24-%E4%B8%AD%E6%96%87-%E5%A5%B3%E5%A8%B2%E8%A1%A5%E5%A4%A9-%E5%A5%B3%E5%AA%A7%E8%A3%9C%E5%A4%A9-n%C3%BCwa-mends-the-sky/id1896903747?i=1000805264114' },
     },
     hasBundle: true,
   },
