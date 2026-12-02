@@ -466,3 +466,55 @@ describe('unknown event types', () => {
     expect(res.status).toBe(200)
   })
 })
+
+describe('whole series fulfillment', () => {
+  const session = {
+    id: 'cs_series',
+    mode: 'payment',
+    payment_status: 'paid',
+    payment_intent: 'pi_series',
+    amount_total: 12800,
+    currency: 'usd',
+    metadata: { user_id: USER_ID, product_type: 'whole_series' },
+  }
+
+  it('waits for payment confirmation for delayed payment methods', async () => {
+    mockConstructEvent.mockReturnValueOnce(makeEvent('checkout.session.completed', {
+      ...session, payment_status: 'unpaid',
+    }))
+    expect((await POST(makeWebhookRequest())).status).toBe(200)
+    expect(mockFrom).not.toHaveBeenCalled()
+  })
+
+  it.each(['checkout.session.completed', 'checkout.session.async_payment_succeeded'])(
+    'fulfills a paid series purchase idempotently on %s',
+    async (type) => {
+      const upsert = vi.fn().mockResolvedValue({ error: null })
+      mockFrom.mockReturnValue({ upsert })
+      mockConstructEvent.mockReturnValue(makeEvent(type, session))
+
+      expect((await POST(makeWebhookRequest())).status).toBe(200)
+      expect((await POST(makeWebhookRequest())).status).toBe(200)
+      expect(mockFrom).toHaveBeenCalledWith('whole_series_purchases')
+      expect(upsert).toHaveBeenCalledWith({
+        user_id: USER_ID,
+        stripe_checkout_session_id: 'cs_series',
+        stripe_payment_intent_id: 'pi_series',
+        amount_total: 12800,
+        currency: 'usd',
+      }, { onConflict: 'user_id', ignoreDuplicates: true })
+    }
+  )
+
+  it('lets Stripe retry a failed database write', async () => {
+    const upsert = vi.fn()
+      .mockResolvedValueOnce({ error: new Error('database unavailable') })
+      .mockResolvedValueOnce({ error: null })
+    mockFrom.mockReturnValue({ upsert })
+    mockConstructEvent.mockReturnValue(makeEvent('checkout.session.completed', session))
+
+    expect((await POST(makeWebhookRequest())).status).toBe(500)
+    expect((await POST(makeWebhookRequest())).status).toBe(200)
+    expect(upsert).toHaveBeenCalledTimes(2)
+  })
+})

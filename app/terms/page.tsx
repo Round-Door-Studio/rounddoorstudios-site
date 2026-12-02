@@ -91,8 +91,8 @@ export default function TermsPage() {
           Payments &amp; memberships
         </h2>
         <p>
-          Some features of Round Door Studio are available through paid memberships or one-time
-          Story Pack purchases.
+          Some features of Round Door Studio are available through one-time Story Pack and Whole Series
+          purchases or existing memberships.
         </p>
         <p style={{ marginTop: 16 }}>
           Memberships renew automatically until canceled. You can cancel your membership at any
@@ -104,6 +104,11 @@ export default function TermsPage() {
           A one-time Story Pack purchase grants ongoing access to that Story Pack through your
           account, including any future updates or improvements we make to that Story Pack at
           no additional cost.
+        </p>
+        <p style={{ marginTop: 16 }}>
+          The Whole Series purchase grants ongoing access to the included Story Packs through your
+          account. The collection covers Seasons 1 and 2, with included packs available as
+          their episodes are released. Story Packs beyond the collection are sold separately.
         </p>
         <p style={{ marginTop: 16 }}>
           Prices may change in the future, but any changes will apply only to future purchases

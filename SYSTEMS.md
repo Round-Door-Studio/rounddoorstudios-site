@@ -28,13 +28,14 @@ Quick reference for every external service the site depends on. Dashboards, wher
 | `stripe_customers` | Maps `user_id` → `stripe_customer_id` |
 | `subscriptions` | Active/canceled membership subscriptions with status and billing period |
 | `story_pack_purchases` | Individual story pack purchases (one row per user+slug) |
+| `whole_series_purchases` | Confirmed one-time Whole Series purchases (one row per user) |
 | `stripe_events` | Processed webhook event IDs — used for idempotency |
 
 ---
 
 ## Stripe
 
-**What it does:** Payments — membership subscriptions (monthly/yearly) and one-time story pack purchases.
+**What it does:** One-time Story Pack and Whole Series purchases, plus billing for existing memberships.
 
 **Dashboard:** [dashboard.stripe.com](https://dashboard.stripe.com)
 
@@ -45,19 +46,19 @@ Quick reference for every external service the site depends on. Dashboards, wher
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Publishable key (public) |
 | `STRIPE_SECRET_KEY` | Secret key — server-side only |
 | `STRIPE_WEBHOOK_SECRET` | Webhook signing secret — used to verify incoming events |
-| `STRIPE_PRICE_MONTHLY` | Price ID for monthly membership |
-| `STRIPE_PRICE_YEARLY` | Price ID for yearly membership |
+| `STRIPE_PRICE_WHOLE_SERIES` | One-time $128 USD price for the fixed Whole Series catalog |
 | `STRIPE_PRICE_STORY_PACK` | Price ID for a story pack — shared across every story since they're all the same price. Adding a new story never needs a new Stripe object, just `released: true` in `lib/stories.ts`. |
 
 **Webhook endpoint:** `/api/stripe/webhook`
 
-Stripe sends events here after checkout and subscription changes. The webhook handler is idempotent — it upserts event IDs into `stripe_events` before processing to guard against duplicate delivery.
+Stripe sends events here after checkout and subscription changes. The webhook uses unique purchase records to deduplicate Whole Series fulfillment and uses `stripe_events` to deduplicate the existing event flows.
 
 **Events handled:**
 
 | Event | What it does |
 |---|---|
-| `checkout.session.completed` | For subscriptions: upserts to `subscriptions`. For story packs: upserts to `story_pack_purchases` |
+| `checkout.session.completed` | Updates subscriptions and records Story Pack and paid Whole Series purchases |
+| `checkout.session.async_payment_succeeded` | Records Whole Series purchases paid with a delayed payment method |
 | `customer.subscription.created/updated` | Upserts subscription record |
 | `customer.subscription.deleted` | Marks subscription as `canceled` |
 | `invoice.payment_failed/succeeded` | Re-syncs subscription state |

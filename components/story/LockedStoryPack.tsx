@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { WHOLE_SERIES_EPISODE_COUNT, WHOLE_SERIES_PRICE, WHOLE_SERIES_SLUGS } from '@/lib/whole-series';
 import { FREE_STORY_SLUG } from '@/lib/stories';
 import { Toast } from '@/components/Toast';
 import { AuthModal } from '@/components/AuthModal';
@@ -168,7 +169,7 @@ export function LockedStoryPack({
         <div className="locked-cta">
           <div className="locked-cta-inner">
             <div className="locked-cta-text">
-              <span className="locked-members-pill">🔒 Circle Members</span>
+              <span className="locked-members-pill">🔒 Story Pack Preview</span>
               <h2 className="locked-cta-heading">Open the full Story Pack.</h2>
               <ul className="locked-cta-list">
                 <li>Read along in Mandarin — Simplified, Traditional, or side-by-side</li>
@@ -186,10 +187,12 @@ export function LockedStoryPack({
                 </button>
               ) : (
                 <>
-                  <Link href="/membership" className="btn-submit locked-cta-btn">
-                    Join the Circle
-                    <span className="locked-cta-sub">All Story Packs · $20/mo or $216/yr</span>
-                  </Link>
+                  {WHOLE_SERIES_SLUGS.has(storySlug) && (
+                    <Link href="/membership" className="btn-submit locked-cta-btn">
+                      Get the Whole Series
+                      <span className="locked-cta-sub">{WHOLE_SERIES_EPISODE_COUNT} Story Packs across Seasons 1 and 2 · ${WHOLE_SERIES_PRICE} one-time</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className="locked-cta-btn-secondary"

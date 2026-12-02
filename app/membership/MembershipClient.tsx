@@ -2,15 +2,16 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { STORY_PACK_PRICE, WHOLE_SERIES_EPISODE_COUNT, WHOLE_SERIES_PRICE, WHOLE_SERIES_SLUGS } from '@/lib/whole-series';
 import { Toast } from '@/components/Toast';
 import { AuthModal } from '@/components/AuthModal';
 
 interface Props {
   isLoggedIn: boolean;
+  ownsSeries: boolean;
 }
 
-export default function MembershipClient({ isLoggedIn }: Props) {
-  const [interval, setInterval] = useState<'monthly' | 'yearly'>('monthly');
+export default function MembershipClient({ isLoggedIn, ownsSeries }: Props) {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -29,32 +30,23 @@ export default function MembershipClient({ isLoggedIn }: Props) {
     }
   }, [searchParams, router]);
 
-  // After the user authenticates, ?autoJoin=monthly|yearly is present in the URL.
-  // Auto-trigger checkout and clean the param from the URL.
+  // Resume the selected purchase after authentication.
   useEffect(() => {
-    if (!isLoggedIn) return;
-    const autoJoin = searchParams.get('autoJoin') as 'monthly' | 'yearly' | null;
-    if (!autoJoin || (autoJoin !== 'monthly' && autoJoin !== 'yearly')) return;
+    if (!isLoggedIn || searchParams.get('autoBuySeries') !== '1') return;
     router.replace('/membership', { scroll: false });
-    setInterval(autoJoin);
-    startMembershipCheckout(autoJoin);
+    if (!ownsSeries) startSeriesCheckout();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn, searchParams]);
+  }, [isLoggedIn, ownsSeries, searchParams, router]);
 
-  const isYearly = interval === 'yearly';
-  const monthlyEquiv = isYearly ? '$18' : '$20';
-  const billingNote = isYearly ? '$216 billed yearly' : 'Billed monthly';
-  const savings = isYearly ? 'Save 10%' : null;
+  const savings = WHOLE_SERIES_SLUGS.size * STORY_PACK_PRICE - WHOLE_SERIES_PRICE;
 
-  async function startMembershipCheckout(checkoutInterval: 'monthly' | 'yearly') {
+  async function startSeriesCheckout() {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoading(true);
     try {
-      const res = await fetch('/api/stripe/create-membership-checkout', {
+      const res = await fetch('/api/stripe/create-whole-series-checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interval: checkoutInterval }),
       });
       const data = await res.json();
       if (res.status === 429) {
@@ -68,6 +60,10 @@ export default function MembershipClient({ isLoggedIn }: Props) {
         setShowAuthModal(true);
         setLoading(false);
         inFlight.current = false;
+        return;
+      }
+      if (res.status === 409) {
+        router.push('/account');
         return;
       }
       if (data.url) {
@@ -84,12 +80,12 @@ export default function MembershipClient({ isLoggedIn }: Props) {
     }
   }
 
-  async function handleJoin() {
+  async function handleBuy() {
     if (!isLoggedIn) {
       setShowAuthModal(true);
       return;
     }
-    await startMembershipCheckout(interval);
+    await startSeriesCheckout();
   }
 
   return (
@@ -99,9 +95,9 @@ export default function MembershipClient({ isLoggedIn }: Props) {
           mode={authMode}
           onClose={() => setShowAuthModal(false)}
           onSwitchMode={setAuthMode}
-          redirectTo={`/membership?autoJoin=${interval}`}
-          contextTitle="Sign in to join the Circle."
-          contextSubtitle="Your membership is linked to your account so you can access Story Packs across all your devices."
+          redirectTo="/membership?autoBuySeries=1"
+          contextTitle="Sign in to get the whole series."
+          contextSubtitle="Your purchase is linked to your account so you can access Story Packs across all your devices."
         />
       )}
 
@@ -112,11 +108,11 @@ export default function MembershipClient({ isLoggedIn }: Props) {
       >
         <p className="eyebrow" style={{ marginBottom: 12 }}>The stories stay free · 故事永远免费</p>
         <h1 className="display" style={{ fontSize: 'clamp(32px, 5vw, 52px)', marginBottom: 14 }}>
-          Join the Round Door Circle.
+          Get the Whole Series.
         </h1>
         <p style={{ fontSize: 'clamp(15px, 2.1vw, 18px)', lineHeight: 1.65, color: 'var(--ink-soft)' }}>
           Every story is free on Spotify, YouTube, and Apple Podcasts — forever.
-          The Round Door Circle helps families keep the story going with read-along storybooks,
+          Story Packs help families keep the story going with read-along storybooks,
           vocabulary, curious questions, and cultural activities.
         </p>
       </section>
@@ -133,7 +129,6 @@ export default function MembershipClient({ isLoggedIn }: Props) {
           <p className="eyebrow" style={{ marginBottom: 6 }}>Free</p>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '8px 0 12px' }}>
             <span style={{ fontFamily: 'var(--display)', fontSize: 46 }}>$0</span>
-            <span style={{ color: 'var(--muted)', fontSize: 14 }}>/month</span>
           </div>
           <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 14 }}>Forever free. No card needed.</p>
           <ul style={{ paddingLeft: 18, lineHeight: 1.8, fontSize: 14, color: 'var(--ink-soft)', marginBottom: 20, flex: 1 }}>
@@ -150,7 +145,7 @@ export default function MembershipClient({ isLoggedIn }: Props) {
           </a>
         </div>
 
-        {/* Circle Member card */}
+        {/* Whole Series card */}
         <div
           className="card"
           style={{
@@ -160,36 +155,14 @@ export default function MembershipClient({ isLoggedIn }: Props) {
             display: 'flex', flexDirection: 'column',
           }}
         >
-          {/* Circle Member label + toggle on same row */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-            <p className="eyebrow" style={{ margin: 0 }}>Circle Member</p>
-            <div className="interval-toggle">
-              <button
-                type="button"
-                className={`interval-btn${!isYearly ? ' is-on' : ''}`}
-                onClick={() => setInterval('monthly')}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                className={`interval-btn${isYearly ? ' is-on' : ''}`}
-                onClick={() => setInterval('yearly')}
-              >
-                Yearly
-                {savings && (
-                  <span className="interval-savings">{savings}</span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Price */}
+          <p className="eyebrow" style={{ marginBottom: 16 }}>Whole Series</p>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '0 0 4px' }}>
-            <span style={{ fontFamily: 'var(--display)', fontSize: 46 }}>{monthlyEquiv}</span>
-            <span style={{ color: 'var(--muted)', fontSize: 14 }}>/month</span>
+            <span style={{ fontFamily: 'var(--display)', fontSize: 46 }}>${WHOLE_SERIES_PRICE}</span>
+            <span style={{ color: 'var(--muted)', fontSize: 14 }}>one-time</span>
           </div>
-          <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 14 }}>{billingNote} · Cancel any time.</p>
+          <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 14 }}>
+            Save ${savings} compared with buying the included packs individually.
+          </p>
 
           <ul style={{ paddingLeft: 18, lineHeight: 1.8, fontSize: 14, color: 'var(--ink-soft)', marginBottom: 20, flex: 1 }}>
             <li>Everything in Free</li>
@@ -197,26 +170,33 @@ export default function MembershipClient({ isLoggedIn }: Props) {
             <li>Vocabulary cards with example sentences</li>
             <li>Curious questions for family discussion</li>
             <li>Cultural activities &amp; crafts</li>
-            <li>Every Story Pack, including new releases</li>
+            <li>Lifetime access to all {WHOLE_SERIES_EPISODE_COUNT} Story Packs from Seasons 1 and 2, including the free sample. Packs unlock as their episodes are released.</li>
+            <li>Episodes beyond this collection are sold separately.</li>
           </ul>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ width: '100%', justifyContent: 'center' }}
-            onClick={handleJoin}
-            disabled={loading}
-          >
-            {loading ? 'Redirecting…' : 'Join the Circle'}
-          </button>
+          {ownsSeries ? (
+            <a href="/account" className="btn btn-primary" style={{ justifyContent: 'center' }}>
+              View Your Story Packs
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={handleBuy}
+              disabled={loading}
+            >
+              {loading ? 'Redirecting…' : 'Get the Whole Series'}
+            </button>
+          )}
         </div>
       </section>
 
       <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, margin: '14px 0 4px' }}>
-        🔒 Payments are processed securely by Stripe. Cancel any time from your account.
+        🔒 Payments are processed securely by Stripe.
       </p>
       <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, margin: '0 0 48px' }}>
-        By subscribing or purchasing a Story Pack, you agree to our{' '}
+        By making a purchase, you agree to our{' '}
         <a href="/terms" style={{ color: 'var(--muted)', textDecoration: 'underline' }}>Terms</a>,{' '}
         <a href="/privacy" style={{ color: 'var(--muted)', textDecoration: 'underline' }}>Privacy Policy</a>, and{' '}
         <a href="/terms#refund-policy" style={{ color: 'var(--muted)', textDecoration: 'underline' }}>Refund Policy</a>.
@@ -224,31 +204,6 @@ export default function MembershipClient({ isLoggedIn }: Props) {
 
       <style>{`
         @media (max-width: 640px) { .prices-grid { grid-template-columns: 1fr !important; } }
-
-        .interval-toggle {
-          display: inline-flex;
-          background: var(--paper-2);
-          border: 1px solid var(--border);
-          border-radius: 999px;
-          padding: 3px;
-          gap: 2px;
-        }
-        .interval-btn {
-          border: 0; background: transparent; cursor: pointer;
-          font-family: var(--serif); font-size: 13px; color: var(--ink-soft);
-          padding: 5px 14px; border-radius: 999px;
-          display: inline-flex; align-items: center; gap: 6px;
-          transition: background .15s, color .15s;
-        }
-        .interval-btn.is-on {
-          background: var(--paper); color: var(--ink);
-          box-shadow: 0 1px 3px rgba(0,0,0,0.10);
-        }
-        .interval-savings {
-          font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
-          background: var(--accent); color: #fff;
-          padding: 2px 6px; border-radius: 999px;
-        }
       `}</style>
     </>
   );

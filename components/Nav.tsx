@@ -42,7 +42,7 @@ export function Nav({ userEmail, userName }: NavProps) {
             Library
           </Link>
           <Link href="/membership" className={isActive('/membership') ? 'is-on' : ''}>
-            Membership
+            Shop
           </Link>
           <Link href="/about" className={isActive('/about') ? 'is-on' : ''}>
             About

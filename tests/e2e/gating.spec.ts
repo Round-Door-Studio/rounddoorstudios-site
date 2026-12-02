@@ -29,15 +29,15 @@ test.describe('Logged-out story gating', () => {
     }
   });
 
-  test('locked section shows members pill', async ({ page }) => {
-    await expect(page.locator('.locked-members-pill')).toBeVisible();
+  test('locked section labels the Story Pack preview', async ({ page }) => {
+    await expect(page.locator('.locked-members-pill')).toContainText('Story Pack Preview');
   });
 
   test('locked section shows CTA heading', async ({ page }) => {
     await expect(page.locator('.locked-cta-heading')).toBeVisible();
   });
 
-  test('locked CTA "Join the Circle" button navigates to membership page', async ({ page }) => {
+  test('locked CTA "Get the Whole Series" button navigates to membership page', async ({ page }) => {
     await page.locator('.locked-cta-btn').click();
     await expect(page).toHaveURL('/membership');
   });

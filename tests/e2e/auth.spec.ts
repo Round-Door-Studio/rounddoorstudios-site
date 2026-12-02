@@ -131,6 +131,7 @@ test('logout stays on the current page', async ({ page }) => {
   await page.goto('/library');
   await page.waitForLoadState('networkidle');
   await login(page, process.env.TEST_USER_EMAIL!, process.env.TEST_USER_PASSWORD!);
+  await expect(page).toHaveURL('/library');
   await page.locator('header.nav').getByRole('button', { name: /Logout/i }).click();
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL('/library');

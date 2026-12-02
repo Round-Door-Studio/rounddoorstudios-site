@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut } from '@/app/auth/actions'
+import { WHOLE_SERIES_SLUGS } from '@/lib/whole-series'
 import { Toast } from '@/components/Toast'
 import type { Story } from '@/lib/types'
 
@@ -11,6 +12,7 @@ type MembershipState = 'active' | 'canceling' | 'free'
 interface Props {
   email: string
   membershipState: MembershipState
+  ownsSeries: boolean
   planInterval: string | null
   periodEnd: string | null
   packs: Story[]
@@ -36,6 +38,7 @@ function formatDate(iso: string | null): string {
 export default function AccountClient({
   email,
   membershipState,
+  ownsSeries,
   planInterval,
   periodEnd,
   packs,
@@ -44,6 +47,7 @@ export default function AccountClient({
   bannerMessage,
 }: Props) {
   const [toast, setToast] = useState<string | null>(checkoutSuccess ? bannerMessage : null)
+  const [returningFromCheckout] = useState(checkoutSuccess)
   const [portalLoading, setPortalLoading] = useState(false)
   const [awaitingPortalReturn, setAwaitingPortalReturn] = useState(false)
   const portalInFlight = useRef(false)
@@ -56,11 +60,11 @@ export default function AccountClient({
   // Also replace the URL immediately to strip ?checkout=success so back-navigation
   // doesn't re-trigger the toast.
   useEffect(() => {
-    if (!checkoutSuccess) return
+    if (!returningFromCheckout) return
     router.replace('/account', { scroll: false })
     const t = setTimeout(() => router.refresh(), 3000)
     return () => clearTimeout(t)
-  }, [checkoutSuccess, router])
+  }, [returningFromCheckout, router])
 
   // Refresh only once when returning from Stripe portal — not on every tab switch.
   useEffect(() => {
@@ -119,14 +123,16 @@ export default function AccountClient({
 
       {/* Membership */}
       <section className="acct-section">
-        <p className="acct-section-title">Membership</p>
+        <p className="acct-section-title">{membershipState === 'free' ? 'Whole Series' : 'Membership'}</p>
         <div className="card">
-          {membershipState === 'free' ? (
+          {membershipState === 'free' && ownsSeries ? (
+            <p className="mship-plan">Whole Series Owned</p>
+          ) : membershipState === 'free' ? (
             <div className="mship-free-row">
               <p className="mship-free-copy">
-                You&rsquo;re on a free account. Join the Circle to unlock every Story Pack.
+                Get lifetime access to the complete Story Pack collection for Seasons 1 and 2.
               </p>
-              <a className="btn btn-primary" href="/membership">Join the Circle</a>
+              <a className="btn btn-primary" href="/membership">Get the Whole Series</a>
             </div>
           ) : (
             <div className="mship-body">
@@ -185,7 +191,7 @@ export default function AccountClient({
                       <a className="pack-row-title-link" href={`/story/${story.slug}`}>
                         <span className="pack-row-title">{story.title.simp}</span>
                       </a>
-                      {purchasedSlugs.includes(story.slug) && (
+                      {(purchasedSlugs.includes(story.slug) || (ownsSeries && WHOLE_SERIES_SLUGS.has(story.slug))) && (
                         <span className="pack-yours-badge">Yours to keep</span>
                       )}
                     </div>

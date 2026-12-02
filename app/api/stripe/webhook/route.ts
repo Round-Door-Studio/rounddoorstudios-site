@@ -23,6 +23,20 @@ export async function POST(request: NextRequest) {
 
   const supabase = createServiceClient()
 
+  // The purchase upsert is idempotent and can be retried after a failed write.
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    const session = event.data.object as Stripe.Checkout.Session
+    if (session.metadata?.product_type === 'whole_series') {
+      try {
+        await handleWholeSeriesPurchase(supabase, session)
+        return NextResponse.json({ received: true })
+      } catch (err) {
+        console.error('[webhook] error fulfilling whole series checkout', err)
+        return NextResponse.json({ error: 'Handler error' }, { status: 500 })
+      }
+    }
+  }
+
   // Idempotency: atomic upsert — if the row already exists DO NOTHING and
   // return early. A plain SELECT + INSERT has a race window where two
   // concurrent retries of the same event both see "not found" and both
@@ -59,6 +73,32 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ received: true })
+}
+
+async function handleWholeSeriesPurchase(
+  supabase: SupabaseClient,
+  session: Stripe.Checkout.Session
+) {
+  if (session.mode !== 'payment' || session.payment_status !== 'paid') return
+
+  const userId = session.metadata?.user_id
+  if (!userId || session.amount_total === null || !session.currency) {
+    throw new Error('Missing whole series checkout details')
+  }
+
+  const { error } = await supabase.from('whole_series_purchases').upsert(
+    {
+      user_id: userId,
+      stripe_checkout_session_id: session.id,
+      stripe_payment_intent_id: typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id ?? null,
+      amount_total: session.amount_total,
+      currency: session.currency,
+    },
+    { onConflict: 'user_id', ignoreDuplicates: true }
+  )
+  if (error) throw error
 }
 
 async function handleCheckoutCompleted(

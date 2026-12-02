@@ -1,3 +1,4 @@
+import { WHOLE_SERIES_SLUGS } from '@/lib/whole-series'
 import { FREE_STORY_SLUG } from '@/lib/stories'
 import { createServiceClient } from '@/lib/supabase/service'
 import { loadAllContentCached, getContentCountsCached } from '@/lib/db/content'
@@ -13,8 +14,9 @@ import type { StoryPageContent, StoryPackResult } from '@/lib/types'
  *   1. FREE_STORY_SLUG — always accessible, no auth required
  *   2. Active subscription (status: active | trialing)
  *   3. Individual story pack purchase for this slug
- *   4. Valid entitlement grant (per-story or global, not expired)
- *   5. No access → preview
+ *   4. Whole series purchase covering this slug
+ *   5. Valid entitlement grant (per-story or global, not expired)
+ *   6. No access → preview
  */
 export async function getStoryPackForUser(
   userId: string | null,
@@ -66,7 +68,21 @@ export async function getStoryPackForUser(
     return { hasAccess: true, source: 'purchase', storyPack }
   }
 
-  // Rule 4: entitlement grant (per-story or global, not expired)
+  // Rule 4: the whole series purchase covers a fixed set of packs.
+  if (WHOLE_SERIES_SLUGS.has(storySlug)) {
+    const { data: seriesPurchase } = await supabase
+      .from('whole_series_purchases')
+      .select('user_id')
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (seriesPurchase) {
+      const storyPack = await loadFullPack(storySlug)
+      return { hasAccess: true, source: 'purchase', storyPack }
+    }
+  }
+
+  // Rule 5: entitlement grant (per-story or global, not expired)
   const now = new Date().toISOString()
   const { data: grant } = await supabase
     .from('entitlement_grants')
