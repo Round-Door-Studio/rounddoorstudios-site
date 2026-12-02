@@ -153,14 +153,14 @@ on conflict (id) do update
 
 ## Payments (Stripe)
 
-Memberships (monthly/yearly) and individual story pack purchases are handled via Stripe Checkout.
+Stripe Checkout handles one-time Story Pack and Whole Series purchases. Existing monthly and yearly memberships continue through Stripe Billing.
 
 ### How it works
 
-- **Membership**: `/membership` page has monthly/yearly toggle. Clicking "Join the Circle" starts a Stripe Checkout session. After payment, Stripe fires a webhook and the subscription row is written to Supabase.
+- **Whole Series**: `/membership` offers a $128 one-time Stripe Checkout purchase for the fixed Seasons 1 and 2 collection in `lib/whole-series.ts`. Included packs unlock as their episodes are released. The webhook records confirmed payments in `whole_series_purchases`.
 - **Story pack**: Locked story pages show a "Own This Story Pack Forever" CTA. Clicking starts a one-time Stripe Checkout session. After payment, the webhook writes a row to `story_pack_purchases`.
-- **Post-login auto-trigger**: If a user hits "Join" or "Buy" while logged out, they're prompted to sign in. After sign-in the URL carries `?autoJoin=monthly|yearly` or `?autoPurchase=1` — the client reads these params and fires checkout automatically, so the user lands straight in Stripe without extra clicks.
-- **Manage Membership**: `/account` page has a "Manage Membership" button that opens the Stripe Customer Portal (cancel, update payment method, view invoices).
+- **Post-login auto-trigger**: If a user chooses a purchase while logged out, they're prompted to sign in. After sign-in the URL carries `?autoBuySeries=1` or `?autoPurchase=1` — the client reads these params and fires checkout automatically, so the user lands straight in Stripe without extra clicks.
+- **Manage Membership**: For existing subscribers, the `/account` page has a "Manage Membership" button that opens the Stripe Customer Portal (cancel, update payment method, view invoices).
 
 ### Environment variables
 
@@ -168,9 +168,15 @@ Memberships (monthly/yearly) and individual story pack purchases are handled via
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=...
 STRIPE_SECRET_KEY=...
 STRIPE_WEBHOOK_SECRET=...
-STRIPE_PRICE_MONTHLY=price_...
-STRIPE_PRICE_YEARLY=price_...
+STRIPE_PRICE_STORY_PACK=price_...
+STRIPE_PRICE_WHOLE_SERIES=price_...
 ```
+
+### Whole Series deployment
+
+1. Apply the `whole_series_purchases` Supabase migration.
+2. Create a one-time USD $128 Stripe price and set `STRIPE_PRICE_WHOLE_SERIES` in the matching test or production environment.
+3. Add `checkout.session.async_payment_succeeded` to the existing webhook events and retain the current Checkout, subscription, and invoice events.
 
 ### Local webhook testing
 
@@ -184,7 +190,7 @@ The CLI prints a `whsec_...` secret — use that as `STRIPE_WEBHOOK_SECRET` in `
 
 ### Rate limiting
 
-The three checkout API routes are rate-limited via Upstash Redis in production. Locally (or in CI without Upstash env vars set) they fall back to an in-memory limiter — no Redis connection needed.
+The two purchase routes and the billing portal route are rate-limited via Upstash Redis in production. Locally (or in CI without Upstash env vars set) they fall back to an in-memory limiter — no Redis connection needed.
 
 ---
 

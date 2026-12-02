@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './purchase-fixture';
 import { login } from './helpers';
 
 const GATED_SLUG = 'qu-yuan-and-dragon-boat-festival';
@@ -22,18 +23,12 @@ test('"Own This Story Pack Forever" opens auth modal when logged out', async ({ 
 });
 
 // ── Test 2: "Own This Story Pack Forever" loading state ───────────────────────
-// Requires a FREE account (no subscription) so LockedStoryPack is visible.
-// A subscribed user sees the pack as already unlocked — the button doesn't exist.
+// A fresh account sees the pack as locked.
 
-test('"Own This Story Pack Forever" shows "Redirecting…" while request is pending', async ({ page }) => {
-  test.skip(
-    !process.env.TEST_USER_FREE_EMAIL,
-    'Requires TEST_USER_FREE_EMAIL / TEST_USER_FREE_PASSWORD in .env.local (free account with no subscription)'
-  );
-
+test('"Own This Story Pack Forever" shows "Redirecting…" while request is pending', async ({ page, purchaseAccount }) => {
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await login(page, process.env.TEST_USER_FREE_EMAIL!, process.env.TEST_USER_FREE_PASSWORD!);
+  await login(page, purchaseAccount.email, purchaseAccount.password);
 
   await page.goto(`/story/${GATED_SLUG}`);
   await page.waitForLoadState('networkidle');
@@ -56,97 +51,58 @@ test('"Own This Story Pack Forever" shows "Redirecting…" while request is pend
 });
 
 // ── Test 3: ?autoPurchase=1 auto-triggers story pack checkout ─────────────────
-// Requires a FREE account — a subscribed user sees the pack as already unlocked,
-// so LockedStoryPack never mounts and the autoPurchase effect never fires.
+// A fresh account ensures the story still offers individual checkout.
 
-test('?autoPurchase=1 auto-triggers story pack checkout when logged in', async ({ page }) => {
-  test.skip(
-    !process.env.TEST_USER_FREE_EMAIL,
-    'Requires TEST_USER_FREE_EMAIL / TEST_USER_FREE_PASSWORD in .env.local (free account with no subscription)'
-  );
-
+test('?autoPurchase=1 auto-triggers story pack checkout when logged in', async ({ page, purchaseAccount }) => {
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await login(page, process.env.TEST_USER_FREE_EMAIL!, process.env.TEST_USER_FREE_PASSWORD!);
+  await login(page, purchaseAccount.email, purchaseAccount.password);
 
-  let checkoutCalled = false;
   await page.route('/api/stripe/create-story-pack-checkout', async (route) => {
-    checkoutCalled = true;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ url: 'https://example.com' }),
+      body: JSON.stringify({ url: '/account' }),
     });
   });
 
-  await page.goto(`/story/${GATED_SLUG}?autoPurchase=1`);
-  await page.waitForLoadState('networkidle');
-
-  expect(checkoutCalled).toBe(true);
-  await expect(page).not.toHaveURL(/autoPurchase/);
-});
-
-// ── Test 4: membership interval toggle ───────────────────────────────────────
-// No auth required — the toggle is visible to all users.
-
-test.describe('Membership page — interval toggle', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/membership');
-    await page.waitForLoadState('networkidle');
-  });
-
-  test('defaults to monthly pricing', async ({ page }) => {
-    await expect(page.locator('button.btn.btn-primary')).toHaveText('Join the Circle');
-    await expect(page.locator('text=$20').first()).toBeVisible();
-    await expect(page.locator('text=Billed monthly')).toBeVisible();
-  });
-
-  test('switching to Yearly shows yearly pricing and savings badge', async ({ page }) => {
-    await page.locator('.interval-btn', { hasText: 'Yearly' }).click();
-
-    await expect(page.locator('text=$18').first()).toBeVisible();
-    await expect(page.locator('.interval-savings')).toBeVisible();
-    await expect(page.locator('.interval-savings')).toContainText('Save 10%');
-    await expect(page.locator('text=$216 billed yearly')).toBeVisible();
-  });
-
-  test('switching back to Monthly hides yearly pricing and savings badge', async ({ page }) => {
-    await page.locator('.interval-btn', { hasText: 'Yearly' }).click();
-    await expect(page.locator('.interval-savings')).toBeVisible();
-
-    await page.locator('.interval-btn', { hasText: 'Monthly' }).click();
-    await expect(page.locator('text=$20').first()).toBeVisible();
-    await expect(page.locator('.interval-savings')).not.toBeVisible();
-  });
-});
-
-// ── Test 5: ?autoJoin=monthly auto-triggers membership checkout ───────────────
-// Requires a FREE account — a subscribed user would be re-subscribing which
-// could behave differently on the server.
-
-test('?autoJoin=monthly auto-triggers membership checkout when logged in', async ({ page }) => {
-  test.skip(
-    !process.env.TEST_USER_FREE_EMAIL,
-    'Requires TEST_USER_FREE_EMAIL / TEST_USER_FREE_PASSWORD in .env.local (free account with no subscription)'
+  const checkout = page.waitForRequest(request =>
+    request.url().endsWith('/api/stripe/create-story-pack-checkout') && request.method() === 'POST'
   );
+  await page.goto(`/story/${GATED_SLUG}?autoPurchase=1`);
+  expect((await checkout).postDataJSON()).toEqual({ storySlug: GATED_SLUG });
+  await expect(page).toHaveURL('/account');
+});
 
+test('Whole Series page offers one payment for the included packs', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('nav.nav-links a[href="/membership"]')).toHaveText('Shop');
+  await page.goto('/membership');
+  await expect(page.getByRole('button', { name: 'Get the Whole Series' })).toBeVisible();
+  await expect(page.getByText('$128', { exact: true })).toBeVisible();
+  await expect(page.getByText('Save $56', { exact: false })).toBeVisible();
+  await expect(page.getByText('all 24 Story Packs from Seasons 1 and 2', { exact: false })).toBeVisible();
+  await expect(page.getByText('Episodes beyond this collection are sold separately.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /monthly|yearly/i })).toHaveCount(0);
+});
+
+test('?autoBuySeries=1 auto-triggers whole series checkout when logged in', async ({ page, purchaseAccount }) => {
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await login(page, process.env.TEST_USER_FREE_EMAIL!, process.env.TEST_USER_FREE_PASSWORD!);
+  await login(page, purchaseAccount.email, purchaseAccount.password);
 
-  let checkoutCalled = false;
-  await page.route('/api/stripe/create-membership-checkout', async (route) => {
-    checkoutCalled = true;
+  await page.route('/api/stripe/create-whole-series-checkout', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ url: 'https://example.com' }),
+      body: JSON.stringify({ url: '/account' }),
     });
   });
 
-  await page.goto('/membership?autoJoin=monthly');
-  await page.waitForLoadState('networkidle');
-
-  expect(checkoutCalled).toBe(true);
-  await expect(page).not.toHaveURL(/autoJoin/);
+  const checkout = page.waitForRequest(request =>
+    request.url().endsWith('/api/stripe/create-whole-series-checkout') && request.method() === 'POST'
+  );
+  await page.goto('/membership?autoBuySeries=1');
+  await checkout;
+  await expect(page).toHaveURL('/account');
 });

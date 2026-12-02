@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { stripe } from '@/lib/stripe'
 import { getOrCreateStripeCustomer } from '@/lib/db/customers'
@@ -7,7 +6,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { getStoryBySlug, FREE_STORY_SLUG } from '@/lib/stories'
 
 export async function POST(request: NextRequest) {
-  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
   const rl = await rateLimit(`story-pack-checkout:${ip}`, { max: 5, windowMs: 60_000 })
   if (!rl.success) {
     return NextResponse.json(
@@ -17,7 +16,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const supabase = await createClient()
+    const supabase = await createClient(request)
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {

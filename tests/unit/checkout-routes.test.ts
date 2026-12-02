@@ -23,6 +23,15 @@ vi.mock('@/lib/supabase/server', () => ({
   ),
 }))
 
+const mockSeriesPurchase = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => ({
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: mockSeriesPurchase }) }),
+    }),
+  }),
+}))
+
 const mockGetOrCreate = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/db/customers', () => ({
@@ -49,6 +58,7 @@ vi.mock('@/lib/stripe', () => ({
 // ── Imports (after mocks) ──────────────────────────────────────────────────
 
 import { POST as membershipCheckout } from '@/app/api/stripe/create-membership-checkout/route'
+import { POST as wholeSeriesCheckout } from '@/app/api/stripe/create-whole-series-checkout/route'
 import { POST as storyPackCheckout } from '@/app/api/stripe/create-story-pack-checkout/route'
 import { POST as portalSession } from '@/app/api/stripe/create-portal-session/route'
 import { NextRequest } from 'next/server'
@@ -70,8 +80,8 @@ const RELEASED_STORY = { slug: 'fox-borrows-tiger', released: true }
 beforeEach(() => {
   vi.clearAllMocks()
   process.env.NEXT_PUBLIC_SITE_URL = 'https://rounddoorstudio.com'
-  process.env.STRIPE_PRICE_MONTHLY = 'price_monthly_test'
-  process.env.STRIPE_PRICE_YEARLY = 'price_yearly_test'
+  process.env.STRIPE_PRICE_WHOLE_SERIES = 'price_whole_series_test'
+  mockSeriesPurchase.mockResolvedValue({ data: null, error: null })
   process.env.STRIPE_PRICE_STORY_PACK = 'price_story_pack_test'
 
   mockGetUser.mockResolvedValue({ data: { user: USER } })
@@ -84,64 +94,47 @@ beforeEach(() => {
 // ── create-membership-checkout ─────────────────────────────────────────────
 
 describe('POST /api/stripe/create-membership-checkout', () => {
-  it('returns 401 when not authenticated', async () => {
+  it('rejects all new subscriptions', async () => {
+    expect(membershipCheckout().status).toBe(410)
+    expect(mockSessionsCreate).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/stripe/create-whole-series-checkout', () => {
+  it('requires authentication', async () => {
     mockGetUser.mockResolvedValueOnce({ data: { user: null } })
-    const res = await membershipCheckout(makeRequest({ interval: 'monthly' }))
-    expect(res.status).toBe(401)
-    const json = await res.json()
-    expect(json.error).toBe('Unauthorized')
+    expect((await wholeSeriesCheckout(makeRequest({}))).status).toBe(401)
   })
 
-  it('returns 400 for invalid interval', async () => {
-    const res = await membershipCheckout(makeRequest({ interval: 'weekly' }))
-    expect(res.status).toBe(400)
-    const json = await res.json()
-    expect(json.error).toBe('Invalid interval')
+  it('rejects checkout when the user already owns the series', async () => {
+    mockSeriesPurchase.mockResolvedValueOnce({ data: { user_id: USER.id }, error: null })
+    expect((await wholeSeriesCheckout(makeRequest({}))).status).toBe(409)
+    expect(mockSessionsCreate).not.toHaveBeenCalled()
   })
 
-  it('returns 400 when interval is missing', async () => {
-    const res = await membershipCheckout(makeRequest({}))
-    expect(res.status).toBe(400)
-  })
-
-  it('creates checkout session for monthly interval', async () => {
-    const res = await membershipCheckout(makeRequest({ interval: 'monthly' }))
+  it('creates a one-time checkout session for the dedicated price', async () => {
+    const res = await wholeSeriesCheckout(makeRequest({}))
     expect(res.status).toBe(200)
-    const json = await res.json()
-    expect(json.url).toBe('https://checkout.stripe.com/test')
-    expect(mockSessionsCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        customer: 'cus_test123',
-        mode: 'subscription',
-        line_items: [{ price: 'price_monthly_test', quantity: 1 }],
-      })
-    )
-  })
-
-  it('creates checkout session for yearly interval', async () => {
-    const res = await membershipCheckout(makeRequest({ interval: 'yearly' }))
-    expect(res.status).toBe(200)
-    expect(mockSessionsCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        line_items: [{ price: 'price_yearly_test', quantity: 1 }],
-      })
-    )
-  })
-
-  it('calls getOrCreateStripeCustomer with user id and email', async () => {
-    await membershipCheckout(makeRequest({ interval: 'monthly' }))
+    expect(await res.json()).toEqual({ url: 'https://checkout.stripe.com/test' })
     expect(mockGetOrCreate).toHaveBeenCalledWith(USER.id, USER.email)
+    expect(mockSessionsCreate).toHaveBeenCalledWith({
+      customer: 'cus_test123',
+      mode: 'payment',
+      line_items: [{ price: 'price_whole_series_test', quantity: 1 }],
+      metadata: { product_type: 'whole_series', user_id: USER.id },
+      success_url: 'https://rounddoorstudio.com/account?checkout=success&type=whole_series&session_id={CHECKOUT_SESSION_ID}',
+      cancel_url: 'https://rounddoorstudio.com/membership?checkout=canceled',
+    })
   })
 
-  it('returns 500 on unexpected error', async () => {
+  it('returns 500 on an unexpected Stripe error', async () => {
     mockSessionsCreate.mockRejectedValueOnce(new Error('Stripe down'))
-    const res = await membershipCheckout(makeRequest({ interval: 'monthly' }))
-    expect(res.status).toBe(500)
+    expect((await wholeSeriesCheckout(makeRequest({}))).status).toBe(500)
   })
 
-  it('returns 429 when rate limit is exceeded', async () => {
+  it('rate limits checkout attempts', async () => {
     mockRateLimit.mockResolvedValueOnce({ success: false, retryAfter: 42 })
-    const res = await membershipCheckout(makeRequest({ interval: 'monthly' }))
+    const res = await wholeSeriesCheckout(makeRequest({}))
     expect(res.status).toBe(429)
     expect(res.headers.get('Retry-After')).toBe('42')
   })

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { WHOLE_SERIES_SLUGS } from '@/lib/whole-series'
 import { STORIES } from '@/lib/stories'
 import AccountClient from './AccountClient'
 
@@ -44,12 +45,21 @@ export default async function AccountPage({
     membershipState = (subscription.cancel_at || subscription.cancel_at_period_end) ? 'canceling' : 'active'
   }
 
-  // Which packs to show: members see all released packs, others see only purchased
+  const { data: seriesPurchase } = await service
+    .from('whole_series_purchases')
+    .select('user_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const ownsSeries = !!seriesPurchase
+
+  // Members see every released pack. Purchasers see the packs they own.
   const releasedBundleStories = STORIES.filter(s => s.released && s.hasBundle)
   const packsToShow =
     membershipState === 'active' || membershipState === 'canceling'
       ? releasedBundleStories
-      : releasedBundleStories.filter(s => purchasedSlugs.includes(s.slug))
+      : releasedBundleStories.filter(s =>
+          purchasedSlugs.includes(s.slug) || (ownsSeries && WHOLE_SERIES_SLUGS.has(s.slug))
+        )
 
   const params = await searchParams
   const checkoutSuccess = params.checkout === 'success'
@@ -58,6 +68,10 @@ export default async function AccountPage({
   if (checkoutSuccess) {
     if (params.type === 'membership') {
       bannerMessage = 'Payment confirmed — your Circle Membership is being activated.'
+    } else if (params.type === 'whole_series') {
+      bannerMessage = ownsSeries
+        ? 'The Whole Series is now in your Story Packs.'
+        : 'Checkout complete. Your Story Packs will appear here once payment clears.'
     } else if (params.type === 'story_pack' && params.slug) {
       const story = STORIES.find(s => s.slug === params.slug)
       const title = story?.title?.en ?? 'your Story Pack'
@@ -152,6 +166,7 @@ export default async function AccountPage({
       <AccountClient
         email={user.email ?? ''}
         membershipState={membershipState}
+        ownsSeries={ownsSeries}
         planInterval={subscription?.plan_interval ?? null}
         periodEnd={membershipState === 'canceling'
           ? (subscription?.cancel_at ?? subscription?.current_period_end ?? null)

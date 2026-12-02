@@ -113,7 +113,7 @@ test.describe('Story page — canceled story pack checkout', () => {
 // Intercept the checkout API so it hangs, then verify the button updates.
 // Requires auth: the button now checks isLoggedIn before calling the API.
 
-test('Join the Circle button shows "Redirecting…" while request is pending', async ({ page }) => {
+test('Get the Whole Series button shows "Redirecting…" while request is pending', async ({ page }) => {
   test.skip(
     !process.env.TEST_USER_EMAIL,
     'Requires TEST_USER_EMAIL / TEST_USER_PASSWORD in .env.local'
@@ -124,7 +124,7 @@ test('Join the Circle button shows "Redirecting…" while request is pending', a
   await login(page, process.env.TEST_USER_EMAIL!, process.env.TEST_USER_PASSWORD!);
 
   let resolveRoute!: () => void;
-  await page.route('/api/stripe/create-membership-checkout', async (route) => {
+  await page.route('/api/stripe/create-whole-series-checkout', async (route) => {
     await new Promise<void>((res) => { resolveRoute = res; });
     await route.abort();
   });
@@ -133,7 +133,7 @@ test('Join the Circle button shows "Redirecting…" while request is pending', a
   await page.waitForLoadState('networkidle');
 
   const btn = page.locator('button.btn.btn-primary');
-  await expect(btn).toHaveText('Join the Circle');
+  await expect(btn).toHaveText('Get the Whole Series');
 
   await btn.click();
 

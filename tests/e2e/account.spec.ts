@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './purchase-fixture';
 import { login } from './helpers';
 
 // ── Subscriber account tests (TEST_USER_EMAIL) ────────────────────────────────
@@ -65,27 +66,32 @@ test.describe('Account page — subscriber', () => {
   });
 });
 
-// ── Free account tests (TEST_USER_FREE_EMAIL) ─────────────────────────────────
-// Tests that require a free account with no subscription and no purchases.
+test('account shows the empty state and a Whole Series offer before purchase', async ({ page, purchaseAccount }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await login(page, purchaseAccount.email, purchaseAccount.password);
+  await page.goto('/account');
 
-test.describe('Account page — free user', () => {
-  test.beforeEach(async ({ page }) => {
-    test.skip(
-      !process.env.TEST_USER_FREE_EMAIL,
-      'Requires TEST_USER_FREE_EMAIL / TEST_USER_FREE_PASSWORD in .env.local (free account, no subscription)'
-    );
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    await login(page, process.env.TEST_USER_FREE_EMAIL!, process.env.TEST_USER_FREE_PASSWORD!);
-  });
+  await expect(page.locator('.pack-empty-copy')).toContainText('No individual Story Packs');
+  await expect(page.getByRole('link', { name: 'Get the Whole Series' })).toHaveAttribute('href', '/membership');
+});
 
-  test('shows empty state when no individual story packs purchased', async ({ page }) => {
-    await page.goto('/account');
-    await page.waitForLoadState('networkidle');
+test('account shows the paid packs and confirms a Whole Series checkout', async ({ page, purchaseAccount }) => {
+  await purchaseAccount.recordWholeSeriesPurchase();
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await login(page, purchaseAccount.email, purchaseAccount.password);
+  await page.goto('/account?checkout=success&type=whole_series', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.locator('.pack-empty-copy')).toBeVisible();
-    await expect(page.locator('.pack-empty-copy')).toContainText('No individual Story Packs');
-  });
+  await expect(page.locator('.toast')).toContainText('The Whole Series is now in your Story Packs.');
+  await expect(page).toHaveURL('/account');
+  await expect(page.getByText('Whole Series Owned', { exact: true })).toBeVisible();
+  await expect(page.locator('.pack-row-title-link[href="/story/nuwa-creates-people"]')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Get the Whole Series' })).toHaveCount(0);
+
+  await page.goto('/membership');
+  await expect(page.getByRole('link', { name: 'View Your Story Packs' })).toHaveAttribute('href', '/account');
+  await expect(page.getByRole('button', { name: 'Get the Whole Series' })).toHaveCount(0);
 });
 
 // ── Purchaser account tests (TEST_USER_PURCHASER_EMAIL) ───────────────────────

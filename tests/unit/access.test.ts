@@ -170,6 +170,38 @@ describe('individual story pack purchase', () => {
   })
 })
 
+describe('whole series purchase', () => {
+  beforeEach(() => {
+    mockFrom.mockImplementation((table: string) =>
+      makeQuery(table === 'whole_series_purchases' ? { user_id: USER_ID } : null)
+    )
+  })
+
+  it('unlocks an included pack', async () => {
+    const result = await getStoryPackForUser(USER_ID, PAID_SLUG)
+    expect(result).toEqual({ hasAccess: true, source: 'purchase', storyPack: fullPack })
+  })
+
+  it('covers the Season 2 finale when the episode page is released', async () => {
+    const result = await getStoryPackForUser(USER_ID, 'nuwa-mends-the-sky')
+    expect(result.source).toBe('purchase')
+  })
+
+  it('does not unlock packs outside the original catalog after release', async () => {
+    const result = await getStoryPackForUser(USER_ID, 'future-story')
+    expect(result).toEqual({ hasAccess: false, source: 'none', storyPack: preview })
+    expect(mockFrom).not.toHaveBeenCalledWith('whole_series_purchases')
+  })
+
+  it('also honors individual purchases outside the series', async () => {
+    mockFrom.mockImplementation((table: string) =>
+      makeQuery(table === 'story_pack_purchases' ? { id: 'purchase-1' } : null)
+    )
+    const result = await getStoryPackForUser(USER_ID, 'future-story')
+    expect(result.source).toBe('purchase')
+  })
+})
+
 // ── Entitlement grants ─────────────────────────────────────────────────────
 
 describe('entitlement grants', () => {
@@ -177,6 +209,7 @@ describe('entitlement grants', () => {
     mockFrom
       .mockReturnValueOnce(makeQuery(null))  // subscriptions
       .mockReturnValueOnce(makeQuery(null))  // purchases
+      .mockReturnValueOnce(makeQuery(null))  // whole series purchase
   })
 
   it('returns full pack for matching story_slug grant', async () => {
